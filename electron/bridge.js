@@ -23,15 +23,37 @@ function lehroHome() {
 }
 
 // Locate the LehroSol CLI: pinned env var → PATH → known install folders.
-function findLehrosol() {
-  const pinned = process.env.LEHROSOL_BIN;
-  if (pinned && existsSync(pinned)) return resolveCliCommand(pinned);
+// The PATH probe is a synchronous `where` (~450 ms on Windows) running on the
+// Electron main process, and every CLI call used to repeat it, including the
+// 5 s live poll, which stalled all IPC each time. Its answer is reused while PATH is
+// unchanged and the file still exists; a short TTL still notices a CLI that
+// is installed or removed while the app runs.
+const PATH_PROBE_TTL_MS = 30_000;
+let pathProbeCache = null;
+
+function probePathForCli() {
+  const pathKey = process.env.PATH || process.env.Path || '';
+  const now = Date.now();
+  if (pathProbeCache && pathProbeCache.pathKey === pathKey && now - pathProbeCache.at < PATH_PROBE_TTL_MS
+    && existsSync(pathProbeCache.file)) {
+    return pathProbeCache.file;
+  }
+  let file = null;
   const probe = spawnSync(IS_WIN ? 'where' : 'which', ['lehrosol'], { encoding: 'utf8', windowsHide: true });
   if (probe.status === 0 && probe.stdout) {
     const lines = probe.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-    const preferred = IS_WIN ? (lines.find((l) => /\.cmd$/i.test(l)) || lines[0]) : lines[0];
-    if (preferred) return resolveCliCommand(preferred);
+    file = (IS_WIN ? (lines.find((l) => /\.cmd$/i.test(l)) || lines[0]) : lines[0]) || null;
   }
+  // Misses are not cached: onboarding retries must see a fresh install at once.
+  pathProbeCache = file ? { pathKey, at: now, file } : null;
+  return file;
+}
+
+function findLehrosol() {
+  const pinned = process.env.LEHROSOL_BIN;
+  if (pinned && existsSync(pinned)) return resolveCliCommand(pinned);
+  const preferred = probePathForCli();
+  if (preferred) return resolveCliCommand(preferred);
   const guesses = [
     'D:\\lehrosol-cli\\bin\\lehrosol.js',
     join(homedir(), 'lehrosol-cli', 'bin', 'lehrosol.js'),

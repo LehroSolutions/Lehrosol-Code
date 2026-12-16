@@ -7,6 +7,24 @@ installer was publicly distributed for every version.
 
 ## [Unreleased]
 
+### Added
+- Mission output shows what the run shows above the model's answer: Preview
+  only, Changed and checked, Changed but not checked, No files changed, Step
+  budget used, Model stalled, or Stopped. Running a command is reported as
+  "checked", never as passing. The copied report includes the same outcome.
+  The packaged smoke run asserts that a dry run is labelled Preview only.
+
+### Performance
+- The CLI location found on PATH is reused for 30 s while PATH is unchanged
+  and the file still exists. Previously every CLI call, including the 5 s live
+  poll, ran a synchronous `where lehrosol` (~450 ms) on the main process and
+  stalled IPC each time. Misses are not cached, so a fresh install is found at once.
+- Live polling pauses while the window is hidden or minimised and refreshes when
+  it is shown again. Background ticks fetch the full CLI snapshot at most every
+  15 s; refreshes after an action still fetch it immediately.
+- Paired with CLI changes that cut the snapshot command itself from 15–30 s to
+  ~2.5 s on the Windows development host.
+
 ## [2.4.3] — 2026-11-13 (release candidate)
 
 ### Fixed

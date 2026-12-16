@@ -419,3 +419,14 @@ body[data-density="compact"] .mission-card { padding:7px; border-radius:6px; }
 body[data-density="compact"] .panel-head { padding:7px 10px; }
 @media (max-width:1200px) { #rightCol { width:220px; } #agentPanel { width:220px; } .engine-facts { grid-template-columns:repeat(2,minmax(0,1fr)); } .output-head { padding:14px; } #outputBody { padding:16px; } .composer-label { display:none; } }
 @media (max-width:700px) { #mainViews.split-output { grid-template-columns:1fr; grid-template-rows:1fr 1fr; } #agentPanel, #rightCol, #resizeLeft, #resizeRight { display:none; } #workspaceFooter #footerMission { display:none; } }
+
+/* Mission outcome: what the run shows, kept visually apart from the model's claim. */
+.outcome { max-width:90ch; margin:0 auto 14px; display:flex; gap:10px; align-items:baseline; padding:9px 12px; border:1px solid var(--border2); border-left:3px solid var(--dim); background:var(--card2); font-size:12px; }
+.outcome strong { white-space:nowrap; font-weight:600; }
+.outcome span { color:var(--dim); }
+.outcome-checked { border-left-color:var(--green); }
+.outcome-checked strong { color:var(--green); }
+.outcome-unchecked, .outcome-budget, .outcome-preview { border-left-color:var(--amber); }
+.outcome-unchecked strong, .outcome-budget strong, .outcome-preview strong { color:var(--amber); }
+.outcome-stalled, .outcome-stopped { border-left-color:var(--red); }
+.outcome-stalled strong, .outcome-stopped strong { color:var(--red); }

@@ -104,9 +104,9 @@ function renderOutput() {
       const details = { model: mission.model, project: mission.project, journalId: mission.journalId, dryRun: mission.dryRun, allowRun: mission.allowRun, contextMode: mission.contextMode, requests: mission.requests, latestProviderUsage: mission.latestUsage, result: mission.result };
       body.innerHTML = `<h2>Mission inspector</h2><p class="dim">Provider counts describe the last request, not cumulative context occupancy.</p><pre class="output-raw">${esc(JSON.stringify(details, null, 2))}</pre>`;
     } else if (outputMode === 'answer' && mission.summary && !q && filter === 'all') {
-      body.innerHTML = `<article class="output-answer">${workspace.markdown(mission.summary)}</article>${mission.result?.continuationAvailable ? '<p class="output-warning">The CLI stopped at its step budget. Retry this goal to continue from the project state.</p>' : ''}`;
+      body.innerHTML = `${outcomeStrip(mission)}<article class="output-answer">${workspace.markdown(mission.summary)}</article>`;
     } else {
-      body.innerHTML = (mission.status === 'running' && outputMode === 'answer' ? '<p class="output-working">Working on your project. The final answer will appear here.</p>' : '') + events.map((e) => `<details class="output-event ${e.ok === false ? 'event-error' : ''}"><summary><span class="event-kind">${esc(e.type === 'action' ? e.action : e.type)}</span><span>${esc(e.label || e.text || (e.type === 'request' ? `Request ${e.step ?? ''} · ${e.usage?.prompt_tokens ?? '?'} input / ${e.usage?.completion_tokens ?? '?'} output tokens` : e.type === 'start' ? e.task : e.type === 'result' ? (e.ok ? 'Mission completed' : 'Mission stopped') : e.type))}</span><small>${e.ms ? `${(e.ms / 1000).toFixed(1)}s` : ''}</small></summary><pre>${esc(e.observation || e.text || JSON.stringify(e, null, 2))}</pre></details>`).join('') || '<p class="dim">No matching activity.</p>';
+      body.innerHTML = (mission.status === 'running' && outputMode === 'answer' ? '<p class="output-working">Working on your project. The final answer will appear here.</p>' : outcomeStrip(mission)) + events.map((e) => `<details class="output-event ${e.ok === false ? 'event-error' : ''}"><summary><span class="event-kind">${esc(e.type === 'action' ? e.action : e.type)}</span><span>${esc(e.label || e.text || (e.type === 'request' ? `Request ${e.step ?? ''} · ${e.usage?.prompt_tokens ?? '?'} input / ${e.usage?.completion_tokens ?? '?'} output tokens` : e.type === 'start' ? e.task : e.type === 'result' ? (e.ok ? 'Mission completed' : 'Mission stopped') : e.type))}</span><small>${e.ms ? `${(e.ms / 1000).toFixed(1)}s` : ''}</small></summary><pre>${esc(e.observation || e.text || JSON.stringify(e, null, 2))}</pre></details>`).join('') || '<p class="dim">No matching activity.</p>';
     }
     if (mission?.truncated || (mission?.raw?.length || 0) >= 256000) body.innerHTML += '<p class="output-warning">This view retains the latest 300 events and 256,000 log characters.</p>';
     body.scrollTop = outputFollow ? body.scrollHeight : scrollTop;
@@ -118,9 +118,16 @@ function renderOutput() {
 async function copyText(text) {
   try { await navigator.clipboard.writeText(text); toast('Copied to clipboard'); } catch { toast('Clipboard unavailable. Select and copy the displayed text.'); }
 }
+// What the run shows, above the model's own claim. Budget stops keep their
+// retry hint here, replacing the old standalone warning.
+function outcomeStrip(mission) {
+  const o = workspace.missionOutcome(mission);
+  if (!o) return '';
+  return `<div class="outcome outcome-${o.level}" role="status"><strong>${esc(o.label)}</strong><span>${esc(o.detail)}</span></div>`;
+}
 function outputReport() {
   const m = selectedOutput(); if (!m) return '';
-  return `# ${m.prompt}\n\nModel: ${m.model || 'local'}\nStatus: ${m.status}\nProject: ${m.project || ''}\nWrites: ${m.dryRun ? 'preview' : 'live'}\nCommands: ${m.allowRun ? 'enabled' : 'disabled'}\n\n${m.summary || 'No final answer.'}\n\nChanged files:\n${(m.changedFiles || []).map((f) => '- ' + f).join('\n') || '(none recorded)'}\n\n## Activity\n\n${(m.activity || []).map((e) => e.label || e.text || e.type).join('\n')}`;
+  return `# ${m.prompt}\n\nModel: ${m.model || 'local'}\nStatus: ${m.status}\nProject: ${m.project || ''}\nWrites: ${m.dryRun ? 'preview' : 'live'}\nCommands: ${m.allowRun ? 'enabled' : 'disabled'}\n${(() => { const o = workspace.missionOutcome(m); return o ? `Outcome: ${o.label} (${o.detail})\n` : ''; })()}\n${m.summary || 'No final answer.'}\n\nChanged files:\n${(m.changedFiles || []).map((f) => '- ' + f).join('\n') || '(none recorded)'}\n\n## Activity\n\n${(m.activity || []).map((e) => e.label || e.text || e.type).join('\n')}`;
 }
 
 function activeContext() {

@@ -82,9 +82,30 @@
     mission.tail = mission.activity.slice(-6).map((e) => e.label || e.text || (e.type === 'request' ? `Model request ${e.step ?? ''} · ${e.ms ?? '?'} ms` : e.type));
     return mission;
   }
+  // Separates "the model said done" from what the run actually shows. Labels
+  // claim only what the result proves: a `run` action means a command was
+  // executed, not that it passed, so it is reported as checked, never verified.
+  function missionOutcome(mission) {
+    if (!mission || mission.status === 'running') return null;
+    const r = mission.result;
+    const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    if (!r) return { level: 'stopped', label: 'Stopped', detail: 'The CLI ended without a final result. See Activity or Raw for the last output.' };
+    if (r.ok === false && !r.terminationReason) return { level: 'stopped', label: 'Stopped', detail: String(r.error || r.reason || 'The mission did not complete.').slice(0, 240) };
+    const reason = r.terminationReason;
+    const steps = Number.isFinite(r.steps) ? ` after ${plural(r.steps, 'step')}` : '';
+    if (reason === 'budget-exhausted') return { level: 'budget', label: 'Step budget used', detail: `Stopped${steps} before finishing. Retry to continue from the current project state.` };
+    if (reason === 'model-format-stall' || reason === 'model-action-stall') return { level: 'stalled', label: 'Model stalled', detail: `The model stopped producing usable ${reason === 'model-format-stall' ? 'responses' : 'actions'}${steps}. A larger model or a narrower goal usually helps.` };
+    const files = Array.isArray(mission.changedFiles) ? mission.changedFiles.length : 0;
+    const counts = r.actionCounts && typeof r.actionCounts === 'object' ? r.actionCounts : {};
+    const runs = Number(counts.run) || 0;
+    if (mission.dryRun) return { level: 'preview', label: 'Preview only', detail: `Writes were previewed, not applied${files ? ` (${plural(files, 'file')} proposed)` : ''}. Run live to change the project.` };
+    if (!files) return { level: 'answer', label: 'No files changed', detail: runs ? `Answer only · ran ${plural(runs, 'command')}.` : 'Answer only · nothing in the project was modified.' };
+    if (runs) return { level: 'checked', label: 'Changed and checked', detail: `${plural(files, 'file')} changed · ran ${plural(runs, 'command')}. Review the command output in Activity.` };
+    return { level: 'unchecked', label: 'Changed, not checked', detail: `${plural(files, 'file')} changed, but no command was run to check them.${mission.allowRun ? '' : ' Commands were disabled for this mission.'}` };
+  }
   function contextUsage(prompt, completion, capacity) {
     if (![prompt, completion, capacity].every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0) || capacity === 0) return null;
     return { tokens: prompt + completion, capacity, percent: Math.round((prompt + completion) / capacity * 100), ratio: Math.min(1, (prompt + completion) / capacity) };
   }
-  return { views, presets, normalize, savedLayouts, themes, appearance, markdown, feed, contextUsage, escape };
+  return { views, presets, normalize, savedLayouts, themes, appearance, markdown, feed, missionOutcome, contextUsage, escape };
 });

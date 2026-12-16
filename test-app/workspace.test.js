@@ -84,3 +84,19 @@ test('a null telemetry row does not discard later valid requests', (t) => {
   assert.equal(result.models[0].promptTokens, 7);
   assert.equal(result.models[0].completionTokens, 10);
 });
+
+test('mission outcome separates a claimed finish from what the run shows', () => {
+  const done = (extra, mission = {}) => workspace.missionOutcome({ status: 'done', changedFiles: [], allowRun: true, ...mission, result: { ok: true, terminationReason: 'done', actionCounts: {}, ...extra } });
+  assert.equal(workspace.missionOutcome({ status: 'running' }), null);
+  assert.equal(workspace.missionOutcome({ status: 'failed' }).level, 'stopped');
+  assert.equal(done({}).level, 'answer');
+  assert.equal(done({ actionCounts: { run: 2 } }, { changedFiles: ['a.js'] }).level, 'checked');
+  const unchecked = done({ actionCounts: { write: 1 } }, { changedFiles: ['a.js', 'b.js'], allowRun: false });
+  assert.equal(unchecked.level, 'unchecked');
+  assert.match(unchecked.detail, /2 files changed/);
+  assert.match(unchecked.detail, /Commands were disabled/);
+  assert.equal(done({}, { dryRun: true, changedFiles: ['a.js'] }).level, 'preview');
+  assert.equal(done({ ok: false, terminationReason: 'budget-exhausted', steps: 24 }).level, 'budget');
+  assert.equal(done({ ok: false, terminationReason: 'model-action-stall' }).level, 'stalled');
+  assert.equal(done({ ok: false, terminationReason: undefined, error: 'chat failed' }).detail, 'chat failed');
+});

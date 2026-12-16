@@ -130,6 +130,8 @@ const record = async (name, fn) => { await fn(); checks.push(name); console.log(
   await record('Full-size output, escaped answers, tool activity, and changed-file navigation', async () => {
     await page.evaluate(() => showMissionOutput(state.missions.find((m) => m.status === 'done').id));
     assert.match(await page.locator('#outputBody').textContent(), /Project reviewed/);
+    // A dry run must never present itself as an applied, checked change.
+    assert.match(await page.locator('#outputBody .outcome').textContent(), /Preview only/);
     assert.equal(await page.locator('#outputBody script').count(), 0);
     assert.match(await page.locator('#outputBody').textContent(), /<script>unsafe\(\)<\/script>/);
     const bounds = await page.locator('#outputBody').boundingBox();

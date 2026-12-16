@@ -399,16 +399,26 @@ function renderTimeline() {
 }
 
 /* ---------------- live world ---------------- */
+// The snapshot is a full `lehrosol tui --json` process. Engine state and
+// metrics are cheap in-process reads and refresh every tick; the snapshot
+// (engrams, adapters, control plane) changes slowly, so background ticks
+// fetch it at most this often. Explicit refreshes after an action always do.
+const SNAPSHOT_POLL_MS = 15000;
 let refreshPromise = null;
-function refreshLive() {
+let lastSnapshotAt = 0;
+function refreshLive({ background = false } = {}) {
   if (!bridge) return Promise.resolve();
-  if (refreshPromise) return refreshPromise;
+  // A user-triggered refresh must not settle for an in-flight background tick
+  // that skipped the snapshot: run a full one after it.
+  if (refreshPromise) return background ? refreshPromise : refreshPromise.then(() => refreshLive());
   refreshPromise = (async () => {
     state.serve = await bridge.serveState();
     state.ping = await bridge.ping({ port: enginePort(), apiKey: state.settings.apiKey });
     buildLiveWorld();
     await refreshMetrics();
-    if (state.info && state.info.cli) {
+    const snapshotDue = !background || Date.now() - lastSnapshotAt >= SNAPSHOT_POLL_MS;
+    if (state.info && state.info.cli && snapshotDue) {
+      lastSnapshotAt = Date.now();
       const snapRes = await bridge.snapshot();
       if (snapRes.ok && snapRes.data) state.snapshot = snapRes.data;
       buildLiveWorld();
@@ -1539,7 +1549,9 @@ async function boot() {
   if (state.settings.cliPath) await bridge.setCliPath(state.settings.cliPath);
   state.info = await bridge.info();
   APP_VERSION = state.info.appVersion || 'unknown';
-  setInterval(() => { if (state.polling) refreshLive(); }, 5000);
+  // A hidden or minimised window does not poll; it catches up when shown.
+  setInterval(() => { if (state.polling && !document.hidden) refreshLive({ background: true }); }, 5000);
+  document.addEventListener('visibilitychange', () => { if (state.polling && !document.hidden) refreshLive({ background: true }); });
 
   // Zero-setup discovery runs regardless of the CLI.
   await loadModels();
